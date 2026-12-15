@@ -51,7 +51,10 @@ overdrawing an account when the app runs in two replicas -->
 
 ## Nested data in GraphQL
 
-Chosen: _not decided yet_
+Chosen: `src/wallet/user.resolver.ts` selects the requested groups of fields.
+`src/wallet/user.service.ts` reads the user, accounts, balances, history and
+monthly statistics in one repeatable-read transaction, with at most one
+query per group. Money is returned as fixed two-decimal strings.
 
 <!-- OWNER: how user -> accounts -> transactions / monthlyStats are loaded,
 and what queries hit the database for the README query (without
