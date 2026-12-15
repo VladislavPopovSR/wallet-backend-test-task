@@ -1,3 +1,4 @@
+import { queryClient } from './query-client.mjs';
 import createSeededDb from '../seeded-db.cjs';
 import { getAccountBalances } from '../../dist/wallet/account-balances.js';
 
@@ -12,13 +13,7 @@ afterAll(async () => {
 });
 
 async function balances(ids) {
-  const client = {
-    async $queryRaw(query) {
-      const result = await db.query(query.text, query.values);
-      return result.rows;
-    },
-  };
-  const rows = await getAccountBalances(client, ids);
+  const rows = await getAccountBalances(queryClient(db), ids);
   return rows.map(({ accountId, balance, available }) => [
     accountId,
     balance,

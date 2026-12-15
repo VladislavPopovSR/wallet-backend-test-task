@@ -32,7 +32,9 @@ Available subtracts outgoing holds without a completed or failed direct child.
 
 ## Monthly stats
 
-Chosen: _not decided yet_
+Chosen: `src/wallet/monthly-stats.ts` groups completed external movements by
+UTC month and currency. Each movement counts once, including refunds and
+chargebacks in their own direction. Transfers between owned accounts are excluded.
 
 <!-- OWNER: how months are cut (time zone), what counts as income and
 expense (own-account transfers, refunds, chargebacks), and what you do about
