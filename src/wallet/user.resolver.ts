@@ -1,10 +1,10 @@
+import { collectSubFields } from '@graphql-tools/utils';
 import { Args, Info, Query, Resolver } from '@nestjs/graphql';
 import {
   assertObjectType,
   type FieldNode,
   type GraphQLResolveInfo,
 } from 'graphql';
-import { collectSubfields } from 'graphql/execution/collectFields.js';
 import { UserService } from './user.service.js';
 import { WalletUser } from './user.types.js';
 
@@ -14,14 +14,14 @@ function selectedFields(
   type: string,
   nodes: readonly FieldNode[],
 ) {
-  const groups = collectSubfields(
+  const { fields } = collectSubFields(
     info.schema,
     info.fragments,
-    info.variableValues,
+    { coerced: info.variableValues, sources: {} },
     assertObjectType(info.schema.getType(type)),
-    nodes,
+    [...nodes],
   );
-  return [...groups.values()].flat();
+  return [...fields.values()].flat();
 }
 
 @Resolver(() => WalletUser)

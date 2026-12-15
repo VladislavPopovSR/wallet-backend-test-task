@@ -110,3 +110,24 @@ test('matches names exactly and handles fragments, aliases and skipped fields', 
   });
   expect(await api.query('Ali')).toEqual({ data: { user: null } });
 });
+
+test('merges account selections across aliases and conditional fragments', async () => {
+  const query = `query Wallet($name: String!, $details: Boolean! = true) {
+    user(name: $name) {
+      accounts { id }
+      wallets: accounts {
+        ...Funds @include(if: $details)
+        transactions @skip(if: $details) { status }
+      }
+    }
+  }
+  fragment Funds on Account { spendable: available }`;
+  expect(await api.query('alice', query)).toEqual({
+    data: {
+      user: { accounts: [{ id: 401 }], wallets: [{ spendable: '139.99' }] },
+    },
+  });
+  const result = await api.query('alice', query.replace('= true', '= false'));
+  expect(result.data.user.wallets[0].transactions).toHaveLength(5);
+  expect(result.data.user.wallets[0]).not.toHaveProperty('spendable');
+});

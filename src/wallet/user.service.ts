@@ -1,15 +1,49 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, type Transaction } from '../generated/prisma/client.js';
+import {
+  Prisma,
+  type Account,
+  type Transaction,
+} from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { getAccountBalances } from './account-balances.js';
-import { getMonthlyStats } from './monthly-stats.js';
-import type { WalletTransaction, WalletUser } from './user.types.js';
+import { getAccountBalances, type AccountBalance } from './account-balances.js';
+import { getMonthlyStats, type MonthlyStat } from './monthly-stats.js';
+import type {
+  WalletAccount,
+  WalletTransaction,
+  WalletUser,
+} from './user.types.js';
 
 export interface UserSelection {
   accounts: boolean;
   balances: boolean;
   transactions: boolean;
   monthlyStats: boolean;
+}
+
+function formatAccounts(
+  accounts: Pick<Account, 'id' | 'currency'>[],
+  balances: AccountBalance[] | undefined,
+  history: Map<number, WalletTransaction[]> | undefined,
+): WalletAccount[] {
+  const byAccount = new Map(balances?.map((row) => [row.accountId, row]));
+  return accounts.map((account) => {
+    const totals = byAccount.get(account.id);
+    if (balances && !totals) throw new Error('Missing account balance');
+    return {
+      ...account,
+      balance: totals?.balance.toFixed(2),
+      available: totals?.available.toFixed(2),
+      transactions: history?.get(account.id) ?? [],
+    };
+  });
+}
+
+function formatMonthlyStat(row: MonthlyStat) {
+  return {
+    ...row,
+    income: row.income.toFixed(2),
+    expense: row.expense.toFixed(2),
+  };
 }
 
 @Injectable()
@@ -26,49 +60,42 @@ export class UserService {
         if (!user) return null;
 
         const accounts = fields.accounts
-          ? await tx.account.findMany({
-              where: { userId: user.id },
-              select: { id: true, currency: true },
-              orderBy: { id: 'asc' },
-            })
+          ? await this.getAccounts(tx, user.id, fields)
           : [];
-        const ids = accounts.map(({ id }) => id);
-        const balances =
-          fields.balances && ids.length
-            ? await getAccountBalances(tx, ids)
-            : [];
-        const byAccount = new Map(balances.map((row) => [row.accountId, row]));
-        const history =
-          fields.transactions && ids.length
-            ? await this.getHistory(tx, ids)
-            : new Map<number, WalletTransaction[]>();
         const stats = fields.monthlyStats
           ? await getMonthlyStats(tx, user.id)
           : [];
 
         return {
           name: user.name,
-          accounts: accounts.map((account) => {
-            const totals = byAccount.get(account.id);
-            if (fields.balances && !totals) {
-              throw new Error('Missing account balance');
-            }
-            return {
-              ...account,
-              balance: totals?.balance.toFixed(2),
-              available: totals?.available.toFixed(2),
-              transactions: history.get(account.id) ?? [],
-            };
-          }),
-          monthlyStats: stats.map((row) => ({
-            ...row,
-            income: row.income.toFixed(2),
-            expense: row.expense.toFixed(2),
-          })),
+          accounts,
+          monthlyStats: stats.map(formatMonthlyStat),
         };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
+  }
+
+  private async getAccounts(
+    tx: Prisma.TransactionClient,
+    userId: number,
+    fields: UserSelection,
+  ) {
+    const accounts = await tx.account.findMany({
+      where: { userId },
+      select: { id: true, currency: true },
+      orderBy: { id: 'asc' },
+    });
+    if (!accounts.length) return [];
+
+    const ids = accounts.map(({ id }) => id);
+    const balances = fields.balances
+      ? await getAccountBalances(tx, ids)
+      : undefined;
+    const history = fields.transactions
+      ? await this.getHistory(tx, ids)
+      : undefined;
+    return formatAccounts(accounts, balances, history);
   }
 
   private async getHistory(tx: Prisma.TransactionClient, ids: number[]) {
