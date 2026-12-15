@@ -65,7 +65,9 @@ transactions) -->
 
 ## Database initialization
 
-Chosen: _not decided yet_
+Chosen: Both app replicas run `prisma migrate deploy` after PostgreSQL is
+healthy and before starting NestJS (`Dockerfile`, `docker-compose.yml`).
+The seed is a versioned migration. `make down` preserves the database volume.
 
 <!-- OWNER: how and where migrations run, what happens when two replicas
 start at the same time, and how you would make them run exactly once -->
@@ -73,7 +75,9 @@ start at the same time, and how you would make them run exactly once -->
 
 ## Dockerfile
 
-Chosen: _not decided yet_
+Chosen: A single Node.js 24 Alpine stage builds NestJS and runs as the
+`node` user with Prisma CLI, migrations and build dependencies (`Dockerfile`).
+The proxy image includes its configuration (`nginx.Dockerfile`).
 
 <!-- OWNER: what ends up in the final image and why; its size and start
 time -->

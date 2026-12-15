@@ -3,6 +3,7 @@ import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
 import { Module } from '@nestjs/common';
 import { GraphQLModule } from '@nestjs/graphql';
 import { AppResolver } from './app.resolver.js';
+import { HealthController } from './health.controller.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { TransactionResolver } from './wallet/transaction.resolver.js';
 import { TransactionService } from './wallet/transaction.service.js';
@@ -19,6 +20,7 @@ import { UserService } from './wallet/user.service.js';
     }),
     PrismaModule,
   ],
+  controllers: [HealthController],
   providers: [
     AppResolver,
     UserResolver,

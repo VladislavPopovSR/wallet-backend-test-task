@@ -3,19 +3,25 @@ Wallet
 
 Backend for a wallet: NestJS + Prisma + GraphQL + Docker.
 
-The full task description is provided separately. You are responsible for
-everything in your final repository, including what came with this template.
-
-Before submitting, answer every `<!-- OWNER: ... -->` block in
-[`DECISIONS.md`](DECISIONS.md) yourself, in your own words.
-
-
 ## Getting started
 
-```bash
-make up     # docker compose up (database + app replicas behind nginx)
-make down   # stop and remove containers and volumes
-```
+Start Docker with a recent Compose v2 or newer. From a clean checkout run
+`make up` or `docker compose up`. No local Node.js installation or .env file
+is required. Use `make up background=yes` to wait for healthy containers
+and return to the shell.
+
+- GraphQL is available at [http://localhost:3000/graphql](http://localhost:3000/graphql).
+- Check readiness with `curl -fsS http://127.0.0.1:3000/health`.
+- Run `docker compose ps` to check PostgreSQL, two app replicas and nginx.
+- Run `docker compose logs nginx` to see which upstream handled each request.
+- Run `make down` to remove containers while keeping the database volume.
+  Run `make up` after source changes to rebuild the images.
+
+Only nginx publishes a host port, bound to loopback. Each app runs
+`prisma migrate deploy` before listening on port 3917. Prisma coordinates
+concurrent deploys through PostgreSQL. The seed is a migration and runs
+once per fresh database. nginx waits for both database-backed health checks.
+The Compose database credentials are for local testing only.
 
 ## Wallet query
 

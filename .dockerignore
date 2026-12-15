@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!nginx.conf
+!nginx.Dockerfile
+!package.json
+!package-lock.json
+!prisma.config.ts
+!prisma/
+!prisma/**
+!tsconfig*.json
+!nest-cli.json
+!src/
+!src/**
