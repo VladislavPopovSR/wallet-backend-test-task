@@ -23,7 +23,8 @@ handled it -->
 
 ## Balance and available
 
-Chosen: _not decided yet_
+Chosen: `src/wallet/account-balances.ts` sums completed credits minus debits.
+Available subtracts outgoing holds without a completed or failed direct child.
 
 <!-- OWNER: which transactions count towards balance and towards available
 (statuses, holds, parent_id), with an example from the data -->
