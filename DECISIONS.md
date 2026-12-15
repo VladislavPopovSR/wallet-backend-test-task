@@ -43,7 +43,9 @@ accounts in different currencies -->
 
 ## Mutations and concurrency
 
-Chosen: _not decided yet_
+Chosen: `src/wallet/transaction.service.ts` locks affected accounts by ascending
+ID with `FOR UPDATE`, reads available funds in a separate statement, and inserts
+one completed transaction under `READ COMMITTED`.
 
 <!-- OWNER: what stops two concurrent withdrawals or transfers from
 overdrawing an account when the app runs in two replicas -->

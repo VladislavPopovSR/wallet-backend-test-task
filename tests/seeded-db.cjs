@@ -4,12 +4,18 @@ const { PGlite } = require('@electric-sql/pglite');
 
 module.exports = async function createSeededDb() {
   const db = new PGlite();
+  await migrate((sql) => db.exec(sql));
+  return db;
+};
+
+async function migrate(execute) {
   const root = join(__dirname, '../prisma/migrations');
   const migrations = readdirSync(root)
     .filter((name) => /^\d+_/.test(name))
     .sort();
   for (const name of migrations) {
-    await db.exec(readFileSync(join(root, name, 'migration.sql'), 'utf8'));
+    await execute(readFileSync(join(root, name, 'migration.sql'), 'utf8'));
   }
-  return db;
-};
+}
+
+module.exports.migrate = migrate;

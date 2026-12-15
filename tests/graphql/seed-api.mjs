@@ -39,25 +39,30 @@ export async function startSeedApi() {
       ),
     ]);
     process.env.DATABASE_URL = `postgresql://postgres@${socket.getServerConn()}/postgres`;
-    app = await NestFactory.create(AppModule, {
-      logger: false,
-      abortOnError: false,
-    });
-    await app.listen(0, '127.0.0.1');
-    const url = await app.getUrl();
-    return {
-      close,
-      async query(name, query = userQuery) {
-        const response = await fetch(url + '/graphql', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query, variables: { name } }),
-        });
-        return response.json();
-      },
-    };
+    app = await startReplica();
+    return { ...app, close };
   } catch (error) {
     await close();
     throw error;
   }
+}
+
+export async function startReplica() {
+  const app = await NestFactory.create(AppModule, {
+    logger: false,
+    abortOnError: false,
+  });
+  await app.listen(0, '127.0.0.1');
+  const url = await app.getUrl();
+  return {
+    close: () => app.close(),
+    async query(name, query = userQuery) {
+      const response = await fetch(url + '/graphql', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query, variables: { name } }),
+      });
+      return response.json();
+    },
+  };
 }

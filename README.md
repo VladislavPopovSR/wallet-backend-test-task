@@ -564,3 +564,36 @@ use the original field selection on a fresh seed via NestJS, Prisma and PGlite.
 ```
 
 </details>
+
+## Mutations
+
+Send amounts as positive decimal strings with up to 16 integer digits and
+two fractional digits. Transfers require distinct accounts in the same currency.
+Each example below is a separate operation.
+
+```graphql
+mutation Deposit {
+  deposit(accountId: 101, amount: "20.00") { id amount status }
+}
+
+mutation Withdraw {
+  withdraw(accountId: 101, amount: "10.00") { id amount status }
+}
+
+mutation Transfer {
+  transfer(fromAccountId: 101, toAccountId: 201, amount: "5.25") { id amount status }
+}
+```
+
+Check `errors[].extensions.code` for `INVALID_AMOUNT`, `INVALID_ACCOUNTS`,
+`ACCOUNT_NOT_FOUND`, `CURRENCY_MISMATCH` or `INSUFFICIENT_FUNDS`.
+Each successful request creates a new transaction. The API has no authentication
+or retry deduplication. Use it only in a trusted test environment.
+
+## Tests
+
+Run `npm test` for the PGlite and HTTP tests. To include concurrency tests,
+set `TEST_POSTGRES_URL` to a PostgreSQL connection URL for a test role with
+permission to create databases. The suite creates a temporary database,
+runs the migrations, starts two Nest applications with independent pools
+and drops the temporary database after the tests.
