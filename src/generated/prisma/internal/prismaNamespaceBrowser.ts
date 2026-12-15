@@ -93,6 +93,7 @@ export const TransactionScalarFieldEnum = {
   id: 'id',
   accountFromId: 'accountFromId',
   accountToId: 'accountToId',
+  idempotencyKey: 'idempotencyKey',
   amount: 'amount',
   status: 'status',
   parentId: 'parentId',

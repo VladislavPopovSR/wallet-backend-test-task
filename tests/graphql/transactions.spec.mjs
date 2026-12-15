@@ -82,3 +82,24 @@ test('transfers all available funds without spending the open hold', async () =>
     available: '861.80',
   });
 });
+
+test('replays a withdrawal before checking the reduced available balance', async () => {
+  const operation =
+    'withdraw(accountId: 203, amount: "100", idempotencyKey: "withdraw-203")';
+  const original = await mutate(operation);
+  expect(original.data.withdraw.status).toBe('COMPLETED');
+  expect(await mutate(operation.replace('"100"', '"100.00"'))).toEqual(
+    original,
+  );
+  const conflict = await mutate(operation.replace('withdraw(', 'deposit('));
+  expect(conflict.errors[0].extensions.code).toBe('IDEMPOTENCY_CONFLICT');
+  const bob = await api.query('Bob');
+  expect(bob.data.user.accounts[2].available).toBe('16.67');
+});
+
+test('rejects empty idempotency keys', async () => {
+  const response = await mutate(
+    'deposit(accountId: 104, amount: "2", idempotencyKey: "")',
+  );
+  expect(response.errors[0].extensions.code).toBe('INVALID_KEY');
+});

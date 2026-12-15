@@ -55,6 +55,7 @@ export async function startReplica() {
   await app.listen(0, '127.0.0.1');
   const url = await app.getUrl();
   return {
+    url,
     close: () => app.close(),
     async query(name, query = userQuery) {
       const response = await fetch(url + '/graphql', {

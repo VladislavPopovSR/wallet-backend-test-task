@@ -28,16 +28,20 @@ export class TransactionResolver {
   deposit(
     @Args('accountId', { type: () => Int }) accountId: number,
     @Args('amount') amount: string,
+    @Args('idempotencyKey', { type: () => String, nullable: true })
+    key?: string | null,
   ) {
-    return this.transactions.post(null, accountId, amount);
+    return this.transactions.post(null, accountId, amount, key);
   }
 
   @Mutation(() => TransactionReceipt)
   withdraw(
     @Args('accountId', { type: () => Int }) accountId: number,
     @Args('amount') amount: string,
+    @Args('idempotencyKey', { type: () => String, nullable: true })
+    key?: string | null,
   ) {
-    return this.transactions.post(accountId, null, amount);
+    return this.transactions.post(accountId, null, amount, key);
   }
 
   @Mutation(() => TransactionReceipt)
@@ -45,7 +49,9 @@ export class TransactionResolver {
     @Args('fromAccountId', { type: () => Int }) from: number,
     @Args('toAccountId', { type: () => Int }) to: number,
     @Args('amount') amount: string,
+    @Args('idempotencyKey', { type: () => String, nullable: true })
+    key?: string | null,
   ) {
-    return this.transactions.post(from, to, amount);
+    return this.transactions.post(from, to, amount, key);
   }
 }

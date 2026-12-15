@@ -1,95 +1,124 @@
-# Decisions
-
-Why this project is built the way it is, in the owner's own words. Each
-`<!-- OWNER: ... -->` block is for you to replace with your answer.
-
+# Wallet design decisions
 
 ## Money type
 
-Chosen: `Transaction.amount` uses `Decimal` / `NUMERIC(18, 2)` in `prisma/schema.prisma`.
+The seed includes deposits of 0.10 and 0.20. With JavaScript numbers, adding
+them can produce `0.30000000000000004`. Rounding the response would hide the
+problem while leaving the comparison in a withdrawal exposed to it.
 
-<!-- OWNER: which type you store and return amounts as, and why; what the
-README output would look like with the other option -->
-
+PostgreSQL stores `NUMERIC(18, 2)` and Prisma reads it as `Decimal`. The API
+accepts decimal strings and returns values like `"0.30"`. An integer number of
+minor units would also work. Both designs need an explicit scale if the wallet
+ever supports currencies with a different number of fractional digits.
 
 ## Primary keys and seed data
 
-Chosen: `SERIAL` ids with sequences synchronized after seeding in
-`prisma/migrations/20261215210000_wallet_integrity/migration.sql`.
-
-<!-- OWNER: what happens on the first insert after the seed, and how you
-handled it -->
-
+The seed supplies IDs directly, so the first generated transaction ID would
+have been 1, which already exists. The integrity migration advances each
+sequence to at least the largest existing ID. It leaves a sequence alone if
+it has already moved further. The first new transaction on a fresh database
+gets ID 71. This keeps the original references and migration history intact.
 
 ## Balance and available
 
-Chosen: `src/wallet/account-balances.ts` sums completed credits minus debits.
-Available subtracts outgoing holds without a completed or failed direct child.
+A completed credit increases the balance and a completed debit decreases it.
+An outgoing hold reduces what the owner can spend. An incoming hold cannot
+fund a withdrawal. The history includes all statuses so the caller can see
+pending and failed attempts too.
 
-<!-- OWNER: which transactions count towards balance and towards available
-(statuses, holds, parent_id), with an example from the data -->
-
+The seed leaves one case open. Transaction 23 reserves 80.00 and transaction
+24 settles 64.50. The model has no field for a final capture or an expiry
+date. The current rule treats a completed or failed direct child as final,
+so the remaining 15.50 is released. Hold 22 still reserves 300.00 on account
+101. Its balance is 5723.68 and its available amount is 5423.68.
 
 ## Monthly stats
 
-Chosen: `src/wallet/monthly-stats.ts` groups completed external movements by
-UTC month and currency. Each movement counts once, including refunds and
-chargebacks in their own direction. Transfers between owned accounts are excluded.
+The report measures cash flow across the owner's accounts. Moving 1000.00
+between Alice's accounts changes both balances without changing her total,
+so that movement contributes nothing to income, expense or count. Each
+completed external movement counts once. Bob's refund and its reversal
+in April produce 400.00 in each direction and a count of two.
 
-<!-- OWNER: how months are cut (time zone), what counts as income and
-expense (own-account transfers, refunds, chargebacks), and what you do about
-accounts in different currencies -->
-
+Months use UTC. Transaction 11 falls in February even though its original
+timestamp says January 31. USD and EUR have separate rows because the seed
+provides no exchange rates. The requested query works as written. Include
+`currency` when displaying the report to distinguish rows for the same month.
 
 ## Mutations and concurrency
 
-Chosen: `src/wallet/transaction.service.ts` locks affected accounts by ascending
-ID with `FOR UPDATE`, reads available funds in a separate statement, and inserts
-one completed transaction under `READ COMMITTED`.
+Both replicas write to the same PostgreSQL database. A lock in one Node.js
+process leaves the other process free to spend the same funds. Each mutation
+locks the affected account rows in ascending ID order. Opposite transfers
+therefore request the same locks in the same order.
 
-<!-- OWNER: what stops two concurrent withdrawals or transfers from
-overdrawing an account when the app runs in two replicas -->
+After acquiring the locks, a separate statement at `READ COMMITTED` reads
+the available amount, including changes committed while the request waited.
+A transfer creates one ledger row with both endpoints. Every future writer
+that changes holds or balances must use the same account locks.
 
+A lost response creates a different problem. Retrying a successful deposit
+would credit the account twice. With an idempotency key, a transaction-scoped
+advisory lock serializes retries and a unique column stores the key with the
+receipt. The full key and operation are checked before spending funds.
+Requests without a key remain independent.
 
 ## Nested data in GraphQL
 
-Chosen: `src/wallet/user.resolver.ts` selects the requested groups of fields.
-`src/wallet/user.service.ts` reads the user, accounts, balances, history and
-monthly statistics in one repeatable-read transaction, with at most one
-query per group. Money is returned as fixed two-decimal strings.
+The full wallet request uses five reads for a user with accounts. They fetch
+the user, accounts, balances, history and monthly statistics. Omitting
+`transactions` saves the history read. Adding accounts does not add queries.
+The reads share one repeatable-read snapshot so a transfer cannot appear in
+the history while being absent from the balance in the same response.
 
-<!-- OWNER: how user -> accounts -> transactions / monthlyStats are loaded,
-and what queries hit the database for the README query (without
-transactions) -->
-
+The history is ordered by timestamp and then ID. It is unbounded to support
+the requested full export. For large ledgers, a cursor on those two columns
+would let interactive clients fetch a page at a time.
 
 ## Database initialization
 
-Chosen: Both app replicas run `prisma migrate deploy` after PostgreSQL is
-healthy and before starting NestJS (`Dockerfile`, `docker-compose.yml`).
-The seed is a versioned migration. `make down` preserves the database volume.
-
-<!-- OWNER: how and where migrations run, what happens when two replicas
-start at the same time, and how you would make them run exactly once -->
-
+Compose waits for PostgreSQL, runs one migration container and starts both
+replicas only after it exits successfully. A failed migration stops the
+startup sequence. Prisma records applied migrations, including the seed,
+so a restart can run the same command without adding the sample data again.
+The named volume survives `make down`. A deployment with real accounts
+would need a separate migration history without the sample data.
 
 ## Dockerfile
 
-Chosen: A single Node.js 24 Alpine stage builds NestJS and runs as the
-`node` user with Prisma CLI, migrations and build dependencies (`Dockerfile`).
-The proxy image includes its configuration (`nginx.Dockerfile`).
+The migration job needs Prisma CLI. The two HTTP servers only need compiled
+code and runtime dependencies. Separate Docker targets keep the CLI, compiler
+and tests out of the application image. The servers run as the Node image's
+unprivileged user.
 
-<!-- OWNER: what ends up in the final image and why; its size and start
-time -->
+On the local ARM64 Colima run, `docker compose images` reported 97.3 MB for
+the application, down from 306 MB for the single-stage build. The first
+successful health check finished about 2.3 seconds after the app container
+started. This excludes image builds, database startup and migrations.
 
+## Access and deployment
+
+The assignment identifies users by name and defines no sign-in flow. The
+local Compose demo binds nginx to loopback so a reviewer can run the exact
+query without creating an account. A configured Bearer token protects the
+entire GraphQL endpoint. It grants access to all accounts and is intended
+for a trusted caller. A public wallet would need an authenticated user
+identity and ownership checks before reads, withdrawals and transfers.
+Deposits would also need a trusted source of payment confirmation.
 
 ## Template conventions
 
-Chosen: _not decided yet_
+The wallet uses one NestJS application with two replicas. A transfer fits
+in one database transaction. Splitting that path across TCP services would
+add failure cases without an independent data owner. The project keeps the
+template's Prisma migrations, generated client, code-first GraphQL and
+separate test directory.
 
-<!-- OWNER: which conventions from .claude/skills you kept, changed or
-removed, and why -->
-
+Some template guidance conflicts with the two-replica requirement. Routing
+requests through nginx gives no account-level affinity. The implementation
+uses PostgreSQL for synchronization and reads balances directly instead of
+keeping independent 30-second caches. SQL aggregates also let a client
+request totals without loading the full transaction history.
 
 ## What I delegated
 

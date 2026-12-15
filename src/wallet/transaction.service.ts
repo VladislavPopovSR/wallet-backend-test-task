@@ -12,7 +12,12 @@ function reject(code: string, message: string): never {
 export class TransactionService {
   constructor(private readonly prisma: PrismaService) {}
 
-  post(from: number | null, to: number | null, amount: string) {
+  post(
+    from: number | null,
+    to: number | null,
+    amount: string,
+    key?: string | null,
+  ) {
     if (
       !/^(0|[1-9]\d{0,15})(\.\d{1,2})?$/.test(amount) ||
       new Prisma.Decimal(amount).isZero()
@@ -22,12 +27,49 @@ export class TransactionService {
         'Enter a positive amount with at most two decimal places.',
       );
     }
+    if (key != null && !/^[A-Za-z0-9._:-]{1,128}$/.test(key)) {
+      reject(
+        'INVALID_KEY',
+        'Use 1 to 128 letters, digits or . _ : - for the idempotency key.',
+      );
+    }
     if (from === to) {
       reject('INVALID_ACCOUNTS', 'A transfer requires two different accounts.');
     }
     const ids = [from, to].filter((id): id is number => id !== null);
     return this.prisma.$transaction(
       async (tx) => {
+        if (key != null) {
+          // Serialize retries even if the second request names different accounts.
+          await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+          const prior = await tx.transaction.findUnique({
+            where: { idempotencyKey: key },
+            select: {
+              id: true,
+              accountFromId: true,
+              accountToId: true,
+              amount: true,
+              status: true,
+            },
+          });
+          if (prior) {
+            if (
+              prior.accountFromId !== from ||
+              prior.accountToId !== to ||
+              !prior.amount.eq(amount)
+            ) {
+              reject(
+                'IDEMPOTENCY_CONFLICT',
+                'This key was used for a different operation.',
+              );
+            }
+            return {
+              id: prior.id,
+              amount: prior.amount.toFixed(2),
+              status: prior.status,
+            };
+          }
+        }
         // Both directions of a transfer must acquire locks in the same order.
         const accounts = await tx.$queryRaw<
           { id: number; currency: string }[]
@@ -57,6 +99,7 @@ export class TransactionService {
         }
         const row = await tx.transaction.create({
           data: {
+            idempotencyKey: key,
             accountFromId: from,
             accountToId: to,
             amount,

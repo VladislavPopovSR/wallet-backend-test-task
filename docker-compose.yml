@@ -1,6 +1,7 @@
 services:
   db:
     image: postgres:19-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: postgres
     volumes:
@@ -13,16 +14,31 @@ services:
       start_period: 30s
       start_interval: 2s
 
-  app:
-    build: .
-    deploy:
-      replicas: 2
+  migrate:
+    build:
+      context: .
+      target: migrate
     environment:
       DATABASE_URL: postgresql://postgres:postgres@db:5432/postgres
     depends_on:
       db:
         condition: service_healthy
-    restart: on-failure:3
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      target: runtime
+    deploy:
+      replicas: 2
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/postgres
+      WALLET_API_TOKEN: ${WALLET_API_TOKEN:-}
+      WALLET_LOCAL_DEMO: ${WALLET_LOCAL_DEMO:-true}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
     healthcheck:
       test:
         - CMD
@@ -36,6 +52,7 @@ services:
       start_interval: 2s
 
   nginx:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: nginx.Dockerfile

@@ -17,11 +17,26 @@ and return to the shell.
 - Run `make down` to remove containers while keeping the database volume.
   Run `make up` after source changes to rebuild the images.
 
-Only nginx publishes a host port, bound to loopback. Each app runs
-`prisma migrate deploy` before listening on port 3917. Prisma coordinates
-concurrent deploys through PostgreSQL. The seed is a migration and runs
-once per fresh database. nginx waits for both database-backed health checks.
-The Compose database credentials are for local testing only.
+Only nginx publishes a host port, bound to loopback. After PostgreSQL
+becomes ready, the `migrate` container runs `prisma migrate deploy` and
+exits with code 0. Both replicas then listen on port 3917 inside the Compose
+network. nginx starts once both pass their database-backed health checks.
+Use `docker compose logs migrate` to investigate a failed startup.
+
+## Access and deployment
+
+The default Compose settings are for a local review with seeded users.
+The API trusts a single caller with access to all accounts. To require a
+shared Bearer token, set `WALLET_API_TOKEN` to a secret and
+`WALLET_LOCAL_DEMO=false` in a local `.env` file, then run `make up`.
+Send `Authorization: Bearer <token>` with every GraphQL request.
+The readiness endpoint stays public.
+
+A production process outside demo mode refuses to start without a token.
+For deployment, supply separate database credentials for migrations and
+the application, terminate TLS at the ingress and enforce user permissions
+in the calling service. The included database credentials and sample
+data are for local use. See [Design decisions](DECISIONS.md) for limitations.
 
 ## Wallet query
 
@@ -50,7 +65,7 @@ timestamps. Request `accounts.id` and `transactions.status` for more detail.
 
 Monthly results are sorted by UTC month and currency. Add `currency` to
 `monthlyStats` to distinguish rows for the same month. The responses below
-use the original field selection on a fresh seed via NestJS, Prisma and PGlite.
+were verified against the original field selection through nginx on a fresh PostgreSQL 19 database.
 
 <details>
 <summary>Alice</summary>
@@ -593,12 +608,30 @@ mutation Transfer {
 
 Check `errors[].extensions.code` for `INVALID_AMOUNT`, `INVALID_ACCOUNTS`,
 `ACCOUNT_NOT_FOUND`, `CURRENCY_MISMATCH` or `INSUFFICIENT_FUNDS`.
-Each successful request creates a new transaction. The API has no authentication
-or retry deduplication. Use it only in a trusted test environment.
+
+All three mutations accept an optional `idempotencyKey`. Generate a unique
+key for each intended operation and reuse it only when retrying that operation.
+
+```graphql
+mutation RetryableTransfer {
+  transfer(
+    fromAccountId: 101
+    toAccountId: 201
+    amount: "5.25"
+    idempotencyKey: "order-481-payment-1"
+  ) { id amount status }
+}
+```
+
+A retry returns the saved receipt. Changing the amount, accounts or operation
+with a committed key returns `IDEMPOTENCY_CONFLICT`. A failed request does
+not reserve its key. Keys are global and accept 1–128 ASCII letters, digits
+or characters from `._:-` (`INVALID_KEY` otherwise). Requests without a key
+are independent, so a retry can move money twice.
 
 ## Tests
 
-Run `npm test` for the PGlite and HTTP tests. To include concurrency tests,
+Use Node.js 24 and run `npm ci`, `npm run lint` and `npm test` for the PGlite and HTTP tests. To include concurrency tests,
 set `TEST_POSTGRES_URL` to a PostgreSQL connection URL for a test role with
 permission to create databases. The suite creates a temporary database,
 runs the migrations, starts two Nest applications with independent pools

@@ -1,7 +1,7 @@
 {
-  "name": "template-319",
+  "name": "wallet-backend",
   "version": "0.0.1",
-  "description": "",
+  "description": "GraphQL wallet API with NestJS and PostgreSQL",
   "author": "",
   "private": true,
   "license": "UNLICENSED",

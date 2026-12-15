@@ -110,4 +110,20 @@ postgresSuite('two Nest replicas sharing PostgreSQL', () => {
       { account_from: 301, account_to: 201, amount: '50.00' },
     ]);
   });
+  test('parallel retries on different replicas return one transfer', async () => {
+    const operation =
+      'transfer(fromAccountId: 101, toAccountId: 201, amount: "2.50", idempotencyKey: "transfer-1")';
+    const [a, b] = await Promise.all([
+      post(first, operation),
+      post(second, operation),
+    ]);
+    expect(a.data.transfer.status).toBe('COMPLETED');
+    expect(b).toEqual(a);
+    const rows = await db.query(
+      "SELECT id FROM transactions WHERE idempotency_key = 'transfer-1'",
+    );
+    expect(rows.rows).toEqual([{ id: a.data.transfer.id }]);
+    const conflict = await post(second, operation.replace('2.50', '3.50'));
+    expect(conflict.errors[0].extensions.code).toBe('IDEMPOTENCY_CONFLICT');
+  });
 });
