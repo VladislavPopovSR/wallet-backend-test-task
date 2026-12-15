@@ -6,7 +6,7 @@ Why this project is built the way it is, in the owner's own words. Each
 
 ## Money type
 
-Chosen: `amount` is `Float` / `DOUBLE PRECISION`.
+Chosen: `Transaction.amount` uses `Decimal` / `NUMERIC(18, 2)` in `prisma/schema.prisma`.
 
 <!-- OWNER: which type you store and return amounts as, and why; what the
 README output would look like with the other option -->
@@ -14,7 +14,8 @@ README output would look like with the other option -->
 
 ## Primary keys and seed data
 
-Chosen: `SERIAL` ids.
+Chosen: `SERIAL` ids with sequences synchronized after seeding in
+`prisma/migrations/20261215210000_wallet_integrity/migration.sql`.
 
 <!-- OWNER: what happens on the first insert after the seed, and how you
 handled it -->
