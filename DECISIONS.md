@@ -122,7 +122,5 @@ request totals without loading the full transaction history.
 
 ## What I delegated
 
-Chosen: _not decided yet_
-
-<!-- OWNER: what you wrote or decided yourself, what you delegated to a
-tool, and how you checked the result -->
+First of all, I reviewed the initial template in order to find errors and dive deeper into project details. Then, I understood the business logic, fixed misleaded issues, implemented desired features, wrote tests and configured the infrastructure. I paid attention to monetary calculations, concurrent accesses and transactions handling.
+The implementation was verified through automated tests, running the application with two replicas and comparing GraphQL query results against expected values. Additionally, I manually checked the balance query in the browser.
